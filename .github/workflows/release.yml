@@ -41,6 +41,7 @@ jobs:
   # version that is going out.
   resolve:
     name: Resolve the version and require green CI
+    if: github.repository == 'meshtastic/meshtastic-sdk'
     runs-on: ubuntu-latest
     # Two hours for CI, which can queue behind the org's 20-job cap.
     timeout-minutes: 130
@@ -149,7 +150,7 @@ jobs:
   release:
     name: Gate, publish to Maven Central & release
     needs: resolve
-    if: needs.resolve.outputs.release == 'true'
+    if: github.repository == 'meshtastic/meshtastic-sdk' && needs.resolve.outputs.release == 'true'
     concurrency:
       # A dry run queues apart, so it never replaces a pending real release.
       group: release-v${{ needs.resolve.outputs.version }}${{ inputs.dry_run && '-dry-run' || '' }}

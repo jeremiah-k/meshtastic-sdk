@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, jkdevelop, '**-review']
   merge_group:
   # A manual run also saves the Toolchain caches; pull request runs only restore them.
   workflow_dispatch:

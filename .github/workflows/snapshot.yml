@@ -20,6 +20,7 @@ env:
 jobs:
   # macOS, so the snapshot carries the Apple artifacts.
   snapshot:
+    if: github.repository == 'meshtastic/meshtastic-sdk'
     runs-on: macos-latest
     timeout-minutes: 90
     steps:

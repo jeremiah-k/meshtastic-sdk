@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   update:
+    if: github.repository == 'meshtastic/meshtastic-sdk'
     permissions:
       contents: write
       pull-requests: write
