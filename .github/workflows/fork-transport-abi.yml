@@ -1,0 +1,79 @@
+# Throwaway, fork-only lane: regenerates the transport-ble ABI dumps on macOS so the
+# `BleAdapterUnavailableException` API addition can be committed onto
+# fix/ble-connect-fails-fast-adapter-off (fork CI run 51864407572 proved the delta is
+# exactly that addition, and macOS is required because the klib baseline covers Apple
+# targets). The fork's default branch does not carry this file and must never gain it;
+# the workflow fires only when the dedicated branch below is pushed, and no workflow on
+# a product branch replays it. It publishes nothing: no release, no cache save, no
+# secrets, and the checkout keeps no credentials. Delete the branch and this file once
+# the dumps are integrated.
+name: Fork transport ABI dumps
+
+on:
+  push:
+    branches:
+      - ci/transport-abi-dec26
+
+# A newer push to the branch supersedes the run it would have produced.
+concurrency:
+  group: fork-transport-abi-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  KOTLIN_CLI_NO_WELCOME_BANNER: 1
+
+jobs:
+  transport-abi:
+    name: Regenerate transport-ble ABI dumps (macOS)
+    if: github.repository == 'jeremiah-k/meshtastic-sdk'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Kotlin Toolchain setup
+        uses: meshtastic/kmp-toolchain/actions/kotlin-toolchain-setup@96f1b794452b7df2b8401facd15550e8be5ea6a8 # main
+
+      # Restore-only: this throwaway must not publish caches, so there is no build-cache-save step.
+      - name: Restore build/
+        id: build-cache
+        uses: meshtastic/kmp-toolchain/actions/kotlin-toolchain-build-cache-restore@4e9b473ba65855ef538a41a11acee45b2f196acd # main
+
+      # Mirrors meshtastic/kmp-toolchain@96f1b794452b7df2b8401facd15550e8be5ea6a8
+      # actions/kotlin-toolchain-abi/compile.sh, scoped to transport-ble: the JVM and Android jars plus
+      # every klib the ABI plugin reads, without the native test links a full `./kotlin build` adds.
+      # Apple klibs compile only on macOS, which `dumpAbi` requires to cover the committed baseline.
+      - name: Compile transport-ble jars and klibs
+        env:
+          MODULE: transport-ble
+        run: |
+          tasks=()
+          while IFS= read -r task; do
+            tasks+=("$task")
+          done < <(./kotlin show tasks |
+            grep -oE "^task :($MODULE):(jarJvm|jarAndroidDebug|compile(Js|WasmJs|WasmWasi|(Ios|Macos|Tvos|Watchos|Linux|Mingw|AndroidNative)[A-Za-z0-9]*Debug)) " |
+            sed -e 's/^task //' -e 's/ $//' | grep -v 'TestDebug$' | sort -u)
+          [ "${#tasks[@]}" -gt 0 ] || { echo "::error::no compile task found for $MODULE" >&2; exit 1; }
+          echo "compiling ${#tasks[@]} tasks for $MODULE"
+          ./kotlin task "${tasks[@]}"
+
+      # Scoped to the one module with an intended delta, so no other module's dumps are rewritten.
+      - name: Regenerate the ABI dumps
+        run: |
+          # shellcheck disable=SC1010 # `do` is the Toolchain's command for plugin commands
+          ./kotlin do updateAbi -m transport-ble
+
+      # Auditable origin: the artifact name carries the exact commit it was generated from.
+      - name: Upload the regenerated dumps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transport-ble-api-${{ github.sha }}
+          path: transport-ble/api/
+          if-no-files-found: error
+          retention-days: 30
